@@ -8,6 +8,17 @@ admin_token = "RUNLEVER_GENERATED_ADMIN_TOKEN"
 [logs]
 retention_days = 30
 
+[monitor]
+enabled = true
+interval_seconds = 5
+raw_retention_days = 7
+minute_retention_days = 90
+# Only hourly summaries and events accept 0 for unlimited retention.
+hour_retention_days = 0
+event_retention_days = 365
+docker = true
+docker_socket = "/var/run/docker.sock"
+
 [enums.projects]
 forgejo = { label = "Forgejo", value = "/opt/forgejo" }
 immich = { label = "Immich", value = "/opt/immich" }

@@ -11,7 +11,7 @@ use clap::{Parser, Subcommand};
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
-use runlever::{config::Catalog, engine::Engine};
+use runlever::{config::Catalog, engine::Engine, monitor::Monitor};
 
 const DEFAULT_CONFIG: &str = "/etc/runlever/config.toml";
 
@@ -24,12 +24,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Validate action definitions without running commands.
+    /// Validate configuration without starting the service.
     Check {
         #[arg(long, default_value = DEFAULT_CONFIG)]
         config: PathBuf,
     },
-    /// Start the HTTP server and local executor.
+    /// Start the HTTP server, resource monitor and Action executor.
     Serve {
         #[arg(long, default_value = DEFAULT_CONFIG)]
         config: PathBuf,
@@ -92,8 +92,9 @@ async fn main() -> Result<()> {
                 catalog.secrets(),
                 catalog.queue(),
             )?;
+            let monitor = Monitor::start(&state_dir, catalog.monitor());
             info!(address = %listener.local_addr()?, "serving Runlever");
-            axum::serve(listener, http::router(catalog, engine))
+            axum::serve(listener, http::router(catalog, engine, monitor))
                 .await
                 .context("serve HTTP")
         }

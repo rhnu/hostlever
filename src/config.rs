@@ -1,4 +1,4 @@
-//! Load Action configuration and resolve selected enum options into executable argv.
+//! Load server settings and resolve Action inputs into executable argv.
 
 mod file;
 #[cfg(test)]
@@ -26,6 +26,7 @@ pub struct Catalog {
     retention_days: u32,
     log_request_params: bool,
     queue: QueueConfig,
+    monitor: MonitorConfig,
     enums: Enums,
     groups: IndexMap<String, Group>,
     actions: IndexMap<String, Action>,
@@ -78,6 +79,63 @@ impl Default for QueueConfig {
             max_wait_seconds: 60,
             max_pending: 16,
         }
+    }
+}
+
+/// Zero means unlimited retention only for hourly summaries and events.
+#[derive(Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct MonitorConfig {
+    pub enabled: bool,
+    pub interval_seconds: u32,
+    pub raw_retention_days: u32,
+    pub minute_retention_days: u32,
+    pub hour_retention_days: u32,
+    pub event_retention_days: u32,
+    pub docker: bool,
+    pub docker_socket: std::path::PathBuf,
+}
+
+impl Default for MonitorConfig {
+    fn default() -> Self {
+        Self {
+            enabled: true,
+            interval_seconds: 5,
+            raw_retention_days: 7,
+            minute_retention_days: 90,
+            hour_retention_days: 0,
+            event_retention_days: 365,
+            docker: true,
+            docker_socket: "/var/run/docker.sock".into(),
+        }
+    }
+}
+
+impl MonitorConfig {
+    fn validate(&self) -> Result<()> {
+        ensure!(
+            (1..=3600).contains(&self.interval_seconds),
+            "monitor.interval_seconds must be between 1 and 3600"
+        );
+        ensure!(
+            self.raw_retention_days > 0,
+            "monitor.raw_retention_days must be positive"
+        );
+        ensure!(
+            self.minute_retention_days >= self.raw_retention_days,
+            "monitor.minute_retention_days must cover raw retention"
+        );
+        ensure!(
+            self.hour_retention_days == 0 || self.hour_retention_days >= self.minute_retention_days,
+            "monitor.hour_retention_days must cover minute retention or be zero"
+        );
+        ensure!(
+            self.docker_socket
+                .to_str()
+                .is_some_and(|path| path.starts_with('/')),
+            "monitor.docker_socket must be an absolute Linux path"
+        );
+        Ok(())
     }
 }
 
@@ -262,6 +320,10 @@ impl Catalog {
 
     pub fn log_request_params(&self) -> bool {
         self.log_request_params
+    }
+
+    pub fn monitor(&self) -> &MonitorConfig {
+        &self.monitor
     }
 
     pub fn queue(&self) -> QueueConfig {

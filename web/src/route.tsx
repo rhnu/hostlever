@@ -2,8 +2,11 @@ import { useEffect, useState } from "react";
 import type { ComponentPropsWithRef, MouseEvent } from "react";
 import { sources, statuses } from "./model";
 import type { Filters } from "./model";
+import { monitorFilters } from "./monitor";
+import type { MonitorFilters } from "./monitor";
 
 type Route =
+  | { view: "monitor"; filters: MonitorFilters; run?: number }
   | { view: "actions"; action?: string; run?: number }
   | { view: "history"; filters: Filters; run?: number };
 
@@ -13,6 +16,9 @@ export function readRoute(): Route {
   const number = rawRun && /^\d+$/.test(rawRun) ? Number(rawRun) : undefined;
   const run = number && Number.isSafeInteger(number) && number > 0 ? number : undefined;
   const action = params.get("action") || "";
+  if (params.get("view") === "monitor") {
+    return { view: "monitor", filters: monitorFilters(params), run };
+  }
   if (params.get("view") === "history") {
     const source = params.get("source") ?? "";
     const status = params.get("status") ?? "";
@@ -47,6 +53,19 @@ export function historyHref(run?: number, filters?: Filters) {
   return href(params);
 }
 
+export function monitorHref(filters?: MonitorFilters, run?: number) {
+  const params = new URLSearchParams({ view: "monitor" });
+  if (filters) {
+    if (filters.container) params.set("container", filters.container);
+    params.set("metric", filters.metric);
+    params.set("span", String(filters.span));
+    if (filters.to !== undefined) params.set("to", String(filters.to));
+    if (filters.before !== undefined) params.set("before", String(filters.before));
+  }
+  if (run !== undefined) params.set("run", String(run));
+  return href(params);
+}
+
 function href(params: URLSearchParams) {
   return `${location.pathname}${params.size ? `?${params}` : ""}`;
 }
@@ -57,7 +76,7 @@ export function navigate(url: string, replace = false) {
   else {
     const current = readRoute();
     const next = new URL(url, location.href).searchParams;
-    const nextView = next.get("view") === "history" ? "history" : "actions";
+    const nextView = next.get("view") ?? "actions";
     // Only an in-page drawer has a list entry immediately behind it in browser history.
     const fromList = current.run === undefined && next.has("run") && current.view === nextView;
     history.pushState(fromList ? { fromRunList: true } : null, "", url);

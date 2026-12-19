@@ -3,8 +3,8 @@ use std::net::SocketAddr;
 use std::sync::Arc;
 
 use super::{
-    Action, Argument, Catalog, Enums, Execution, Exposure, Group, Input, Inputs, Parameter,
-    QueueConfig, normalize_origin,
+    Action, Argument, Catalog, Enums, Execution, Exposure, Group, Input, Inputs, MonitorConfig,
+    Parameter, QueueConfig, normalize_origin,
 };
 use anyhow::{Context, Result, anyhow, bail, ensure};
 use indexmap::IndexMap;
@@ -18,6 +18,8 @@ struct ConfigFile {
     logs: Logs,
     #[serde(default)]
     queue: QueueConfig,
+    #[serde(default)]
+    monitor: MonitorConfig,
     #[serde(default)]
     enums: Enums,
     #[serde(default)]
@@ -142,6 +144,7 @@ impl Catalog {
             "queue.max_wait_seconds must be positive"
         );
 
+        config.monitor.validate()?;
         validate_enums(&config.enums)?;
         for (id, group) in &config.groups {
             ensure!(valid_id(id), "invalid group ID {id:?}");
@@ -175,6 +178,7 @@ impl Catalog {
             retention_days,
             log_request_params: config.logs.request_parameters.unwrap_or(true),
             queue: config.queue,
+            monitor: config.monitor,
             enums: config.enums,
             groups: config.groups,
             actions,

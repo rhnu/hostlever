@@ -427,3 +427,48 @@ fn assert_error(source: &str, expected: &str) {
         assert!(!diagnostic.contains(secret), "{diagnostic}");
     }
 }
+
+#[test]
+fn monitor_defaults_and_small_host_settings_are_independent_of_logs() {
+    let original = Catalog::parse(EXAMPLE).unwrap();
+    let defaults = original.monitor();
+    assert!(defaults.enabled && defaults.docker);
+    assert_eq!(defaults.interval_seconds, 5);
+    assert_eq!(defaults.hour_retention_days, 0);
+    let adjusted = Catalog::parse(&format!(
+        r#"{EXAMPLE}
+[monitor]
+interval_seconds=30
+raw_retention_days=1
+minute_retention_days=7
+hour_retention_days=90
+event_retention_days=0
+docker=false
+"#
+    ))
+    .unwrap();
+    let monitor = adjusted.monitor();
+    assert_eq!(monitor.interval_seconds, 30);
+    assert_eq!(monitor.minute_retention_days, 7);
+    assert_eq!(monitor.hour_retention_days, 90);
+    assert_eq!(monitor.event_retention_days, 0);
+    assert!(!monitor.docker);
+    assert_eq!(adjusted.retention_days(), original.retention_days());
+}
+
+#[test]
+fn rejects_invalid_sampling_and_retention_windows() {
+    for field in [
+        "interval_seconds=0",
+        "interval_seconds=3601",
+        "raw_retention_days=0",
+        "minute_retention_days=6",
+        "hour_retention_days=20",
+        "docker_socket='relative'",
+    ] {
+        assert!(
+            Catalog::parse(&format!("{EXAMPLE}\n[monitor]\n{field}")).is_err(),
+            "{field}"
+        );
+    }
+}

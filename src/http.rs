@@ -21,6 +21,7 @@ use crate::auth::{self, Sessions};
 use runlever::{
     config::{Catalog, SelectionLabel},
     engine::{Engine, Run, RunFilter, StartError},
+    monitor::{Monitor, SeriesQuery},
 };
 
 #[derive(RustEmbed)]
@@ -31,6 +32,7 @@ struct Frontend;
 struct App {
     catalog: Arc<Catalog>,
     engine: Engine,
+    monitor: Monitor,
     sessions: Arc<Sessions>,
 }
 
@@ -78,13 +80,17 @@ fn unauthorized() -> ApiError {
     ApiError(StatusCode::UNAUTHORIZED, "认证失效或凭据无效".into())
 }
 
-pub fn router(catalog: Arc<Catalog>, engine: Engine) -> Router {
+pub fn router(catalog: Arc<Catalog>, engine: Engine, monitor: Monitor) -> Router {
     let app = App {
         catalog,
         engine,
+        monitor,
         sessions: Arc::new(Sessions::default()),
     };
     let protected = Router::new()
+        .route("/api/monitor", get(snapshot))
+        .route("/api/monitor/history", get(history))
+        .route("/api/monitor/events", get(activity))
         .route("/api/actions", get(actions))
         .route("/api/actions/{id}/runs", post(web_run))
         .route("/api/runs", get(runs))
@@ -179,6 +185,62 @@ async fn logout(State(app): State<App>, headers: HeaderMap) -> Response {
         app.sessions.remove(key);
     }
     session_cookie("", 0)
+}
+
+async fn snapshot(State(app): State<App>) -> Reply {
+    let latest = app.monitor.snapshot().map_err(internal)?;
+    Ok(Json(latest.as_ref()).into_response())
+}
+
+fn check_window(app: &App, from: i64, to: i64) -> Result<(), ApiError> {
+    if !app.catalog.monitor().enabled {
+        return Err(missing());
+    }
+    if from < 0 || to <= from || to - from > 366 * 86_400 {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            "查询范围必须在 366 天以内".into(),
+        ));
+    }
+    Ok(())
+}
+
+async fn history(State(app): State<App>, Query(query): Query<SeriesQuery>) -> Reply {
+    check_window(&app, query.from, query.to)?;
+    if !query.valid_metric() {
+        return Err(ApiError(
+            StatusCode::BAD_REQUEST,
+            "监控指标或容器无效".into(),
+        ));
+    }
+    let history = app.monitor.history(query).await.map_err(internal)?;
+    Ok(Json(history).into_response())
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ActivityQuery {
+    from: i64,
+    to: i64,
+    before: Option<i64>,
+}
+
+#[derive(Serialize)]
+struct Activity {
+    events: Vec<runlever::monitor::Event>,
+    runs: Vec<runlever::engine::RunMarker>,
+}
+
+async fn activity(State(app): State<App>, Query(query): Query<ActivityQuery>) -> Reply {
+    let ActivityQuery { from, to, before } = query;
+    check_window(&app, from, to)?;
+    let events = app
+        .monitor
+        .events(from, to, before)
+        .await
+        .map_err(internal)?;
+    let runs = app.engine.markers(from, to).await.map_err(internal)?;
+    Ok(Json(Activity { events, runs }).into_response())
 }
 
 async fn actions(State(app): State<App>) -> Response {

@@ -9,7 +9,7 @@ use rusqlite::{Connection, OptionalExtension, Row, TransactionBehavior, params, 
 use crate::config::Invocation;
 
 use super::process::OutputChunk;
-use super::{LogEvent, Run, RunFilter, now};
+use super::{LogEvent, Run, RunFilter, RunMarker, now};
 
 const SECONDS_PER_DAY: i64 = 24 * 60 * 60;
 const RUN_PAGE_SIZE: i64 = 50;
@@ -33,6 +33,10 @@ impl Store {
         connection.busy_timeout(Duration::from_secs(5))?;
         connection.pragma_update(None, "journal_mode", "WAL")?;
         initialize(&mut connection).context("initialize or migrate run history")?;
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS run_timeline ON runs(started_at) WHERE started_at IS NOT NULL",
+            [],
+        )?;
         connection.pragma_update(None, "foreign_keys", true)?;
         let interrupted = connection
             .execute(
@@ -157,6 +161,26 @@ impl Store {
         })
         .await
         .context("list runs")
+    }
+
+    pub(super) async fn markers(self: &Arc<Self>, from: i64, to: i64) -> Result<Vec<RunMarker>> {
+        self.access(move |db| {
+            let mut select = db.prepare_cached(
+                "SELECT id,label,started_at FROM runs WHERE started_at>=?1 AND started_at<?2
+                 ORDER BY started_at DESC, id DESC LIMIT 20",
+            )?;
+            Ok(select
+                .query_map(params![from, to], |row| {
+                    Ok(RunMarker {
+                        id: row.get(0)?,
+                        label: row.get(1)?,
+                        started_at: row.get(2)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<_>>()?)
+        })
+        .await
+        .context("read run timeline")
     }
 
     pub(super) async fn events(self: &Arc<Self>, id: i64, after: i64) -> Result<Vec<LogEvent>> {

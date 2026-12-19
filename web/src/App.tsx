@@ -3,8 +3,9 @@ import type { FormEvent } from "react";
 import { api, ApiError, isUnauthorized } from "./api";
 import { ActionsPage } from "./ActionsPage";
 import { HistoryPage } from "./HistoryPage";
+import { MonitorPage } from "./MonitorPage";
 import type { Action } from "./model";
-import { actionHref, historyHref, Link, navigate, readRoute, useRoute } from "./route";
+import { actionHref, historyHref, Link, monitorHref, navigate, readRoute, useRoute } from "./route";
 import { Feedback } from "./ui";
 
 type Session =
@@ -26,7 +27,7 @@ export function App() {
       : new Map();
   });
   const view = route.view;
-  const pageTitle = view === "actions" ? "动作" : "执行记录";
+  const pageTitle = { actions: "动作", history: "执行记录", monitor: "资源监控" }[view];
 
   const expire = useCallback(() => {
     setSession({ state: "locked", expired: true });
@@ -114,6 +115,9 @@ export function App() {
             <Link href={historyHref()} aria-current={view === "history" ? "page" : undefined}>
               执行记录
             </Link>
+            <Link href={monitorHref()} aria-current={view === "monitor" ? "page" : undefined}>
+              资源监控
+            </Link>
           </nav>
           <div className="account">
             <button
@@ -144,6 +148,8 @@ export function App() {
             onRunStarted={started}
             onUnauthorized={expire}
           />
+        ) : route.view === "monitor" ? (
+          <MonitorPage filters={route.filters} run={route.run} onUnauthorized={expire} />
         ) : (
           <HistoryPage
             actions={session.actions}

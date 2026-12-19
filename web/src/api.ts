@@ -1,4 +1,5 @@
 import type { Action, Filters, Run, Selections } from "./model";
+import type { Activity, MonitorFilters, Series, Snapshot } from "./monitor";
 
 export class ApiError extends Error {
   constructor(
@@ -43,6 +44,17 @@ export const api = {
     if (filters.source) params.set("source", filters.source);
     if (before !== undefined) params.set("before", String(before));
     return request<Run[]>(`/runs?${params}`, { signal });
+  },
+  snapshot: (signal: AbortSignal) => request<Snapshot>("/monitor", { signal }),
+  series: ({ metric, container, span }: MonitorFilters, to: number, signal: AbortSignal) => {
+    const params = new URLSearchParams({ from: String(to - span), to: String(to), metric });
+    if (container) params.set("container", container);
+    return request<Series>(`/monitor/history?${params}`, { signal });
+  },
+  activity: (from: number, to: number, before: number | undefined, signal: AbortSignal) => {
+    const params = new URLSearchParams({ from: String(from), to: String(to) });
+    if (before !== undefined) params.set("before", String(before));
+    return request<Activity>(`/monitor/events?${params}`, { signal });
   },
   events: (id: number, after: number | undefined) =>
     new EventSource(`/api/runs/${id}/events${after === undefined ? "" : `?after=${after}`}`),

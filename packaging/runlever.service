@@ -1,5 +1,5 @@
 [Unit]
-Description=Runlever action runner
+Description=Runlever resource monitor and action runner
 
 [Service]
 Type=exec

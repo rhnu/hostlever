@@ -1,8 +1,10 @@
 # Runlever
 
-Runlever 在一台 Linux 主机上运行管理员预先定义的 Action。通过中文网页选择枚举参数并执行，也可以给单个 Action 开启带独立 Token 的 webhook。网页提供实时输出和可筛选的执行记录。
+Runlever 用于管理一台 Linux 主机。中文控制台提供[资源监控](#资源监控)、Docker 容器状态、预定义 Action 和实时执行日志。也可以给单个 Action 开启带独立 Token 的 webhook。
 
 ## 安装
+
+资源监控需使用包含该功能的版本，0.5.0 发行包不含监控。可先[从源码构建](#从源码构建)。
 
 从 GitHub Releases 下载与 `uname -m` 相符的发行包。以 x86_64、部署地址 `https://ops.example.com` 为例，在 VPS 上运行以下命令。ARM64 使用文件名中的 `aarch64`。
 
@@ -27,6 +29,42 @@ ops.example.com {
 升级时解压新版本并再次运行 `sudo ./runlever service install`。安装器更新二进制和 [systemd unit](packaging/runlever.service)，保留现有配置、脚本和数据库，随后重启服务。请在执行和排队的动作均已结束后升级。0.2.0 启动时会迁移数据库，保留已有执行记录和日志。
 
 从 0.4.0 或更早版本升级时，把 Action 顶层的 `webhook` 移到 `expose.webhook`，并给所有需要继续在网页运行的 Action 添加 `expose.web = true`。使用新版本的 `sudo ./runlever check --config /etc/runlever/config.toml` 检查迁移后的配置，再运行安装命令。
+
+## 资源监控
+
+`runlever serve` 启动后持续采集本机数据。关闭网页或没有配置 Action 时，采集仍会继续。网页「资源监控」显示主机概览、容器状态和历史趋势。选择指标和时段可以查看均值、最低值和峰值。选择容器名称可查看该容器最近一小时的趋势，选择资源事件可定位到峰值或事件发生时间附近的 15 分钟。同期执行记录按实际启动时间显示最近 20 次 Action，点击可查看输出。
+
+### 采样和保留
+
+`/etc/runlever/config.toml` 省略 `[monitor]` 时使用以下默认值。已有配置升级后也会启用监控。配置变更在重启服务后生效。
+
+```toml
+[monitor]
+enabled = true
+interval_seconds = 5
+raw_retention_days = 7
+minute_retention_days = 90
+hour_retention_days = 0
+event_retention_days = 365
+docker = true
+docker_socket = "/var/run/docker.sock"
+```
+
+- `interval_seconds` 取 1 到 3600 的整数。每轮只采集一次，忙时跳过错过的周期。两次采样之间的短峰值可能漏掉。网页概览最快每 5 秒刷新，隐藏标签页时暂停轮询。
+- 原始和分钟数据至少保留 1 天，分钟保留期须覆盖原始数据，小时保留期须覆盖分钟数据。小时汇总和已结束事件可各自设为 0，表示长期保留。事件按结束时间清理。监控与 `[logs]` 的保留期互相独立。
+- **小内存 VPS** 可从 30 秒采样、原始数据 1 天、分钟数据 14 天、小时数据 180 天、事件 90 天开始。增大间隔可以减少采集与写入次数，缩短保留期主要节省磁盘。没有 Docker 时设 `docker = false`。设 `enabled = false` 会停用采集、查询和清理，已有监控数据保留在磁盘。
+- 每个时间段记录各指标的样本数、总和、最小值和最大值。计算均值时按有效样本数加权，缺测不填零。时间跨度越大或数据越旧，曲线粒度越粗。原始数据过期后，查询边界落在汇总时段内时会包含该时段的整个汇总值。
+
+监控数据位于状态目录的 `monitor.sqlite3`，默认目录为 `/var/lib/runlever`。每轮采样合并为一次事务，分钟和小时结束后再汇总，过期数据按小时分批清理。SQLite 会复用释放的页。监控库使用 [WAL 和 NORMAL 同步](https://www.sqlite.org/pragma.html#pragma_synchronous) 减少同步写盘，突然断电或系统崩溃可能丢失最近的记录。执行历史仍使用独立的 `runs.sqlite3`。
+
+### 指标与事件
+
+- 主机 CPU 使用率不含空闲和 I/O 等待，另记 I/O 等待比例和 1、5、15 分钟平均负载。内存已用量按总量减可用量计算，同时记录缓存、Swap 用量与换入换出速率。支持 [Linux PSI](https://docs.kernel.org/accounting/psi.html) 时，内存和 I/O 压力采用 `some avg10`。
+- 空间占用统计根分区，使用率扣除普通用户无法使用的预留空间。磁盘吞吐汇总 `/sys/block` 下有设备关联的整盘。网络累计值和速率排除 `lo` 以及名称以 `veth`、`docker`、`br-` 开头的接口。首次采样、计数器回退或设备变化时，相关速率可能暂缺。
+- 主机 CPU、内存、Swap、根分区或容器内存使用率达到 90%，I/O 等待或 PSI 达到 20%，或 1 分钟平均负载达到逻辑 CPU 数时，开始记录事件。连续超限合并成一次，保留峰值和峰值时间。单次采样超限也会记录。持续时间由采样时间估算，服务中断时不计入停机时间。内核 `oom_kill` 增量另记为事件。
+- Docker 采集通过本机 Unix socket 读取 [Engine API](https://docs.docker.com/reference/api/engine/version/v1.48/)，需要 API 1.41 或更新版本。使用容器 ID 区分同名实例。只向运行中的容器请求单次统计，CPU 以一个逻辑核为 100%，内存用量按 [Docker CLI 口径](https://docs.docker.com/reference/cli/docker/container/stats/) 扣除非活跃文件缓存。Swap 和网络计数仅在引擎提供时显示。运行采样占比表示有效状态采样中处于运行状态的比例。
+- 采集器最多并发两个 Docker 请求，整轮限时 3 秒。Docker 不可用时主机监控继续。Runlever 启动后按采样间隔读取容器启动、退出和 OOM 事件，同一 ID 再次启动记为重启。[Docker 仅返回最近 256 条事件](https://docs.docker.com/reference/cli/docker/system/events/)，事件密集或服务停机时可能漏记。
+- 监控接口沿用网页管理员会话。安装器不会自动授予 Docker 权限。监控只发送 GET 请求，但能访问常规 rootful Docker socket 的服务账户仍具有[主机 root 级能力](https://docs.docker.com/engine/install/linux-postinstall/)。可将 `docker_socket` 指向已授权的 Rootless Docker 套接字。
 
 ## 定义动作
 
@@ -117,7 +155,7 @@ cargo build --release --locked
 
 本地前台运行使用 `runlever serve --config <配置文件> --state-dir <数据目录>`。`check` 可以验证示例结构。实际启动前需要替换示例 Token 并配置外部 HTTPS 地址。
 
-配置、绑定与调用解析在 [config](src/config.rs)，请求处理在 [http](src/http.rs)，运行与日志保存在 [engine](src/engine.rs)，界面入口在 [React 应用](web/src/App.tsx)。
+[服务入口](src/main.rs) 读取[配置](src/config.rs)，分别启动 [Action 执行器](src/engine.rs) 和[监控任务](src/monitor.rs)。监控任务并行读取[主机计数器](src/monitor/host.rs)和 [Docker 数据](src/monitor/docker.rs)，在[独立事务](src/monitor/store.rs)内处理[分级汇总](src/monitor/history.rs)与[资源事件](src/monitor/events.rs)。[HTTP 接口](src/http.rs) 将监控与执行记录按时间关联，供[监控页面](web/src/MonitorPage.tsx)查看。
 
 ## 许可证
 

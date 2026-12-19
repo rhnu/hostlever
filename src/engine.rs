@@ -6,7 +6,7 @@ mod store;
 use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
@@ -16,6 +16,7 @@ use tokio::time::{Instant, sleep_until};
 use tracing::Instrument;
 
 use crate::config::{Invocation, QueueConfig};
+use crate::now;
 
 use self::redact::Redactor;
 use self::schedule::{Admission, Pending, Schedule, Transition};
@@ -73,6 +74,14 @@ impl Run {
     pub fn is_active(&self) -> bool {
         matches!(self.status.as_str(), "queued" | "running")
     }
+}
+
+/// Minimal timeline entry shared with the resource monitor.
+#[derive(Serialize)]
+pub struct RunMarker {
+    pub id: i64,
+    pub label: String,
+    pub started_at: i64,
 }
 
 #[derive(Debug, Serialize)]
@@ -162,6 +171,10 @@ impl Engine {
 
     pub async fn list(&self, filter: RunFilter) -> Result<Vec<Run>> {
         self.0.store.list(filter).await
+    }
+
+    pub async fn markers(&self, from: i64, to: i64) -> Result<Vec<RunMarker>> {
+        self.0.store.markers(from, to).await
     }
 
     pub async fn events(&self, id: i64, after: i64) -> Result<Vec<LogEvent>> {
@@ -273,11 +286,4 @@ impl Drop for EngineState {
     fn drop(&mut self) {
         self.changed.notify_one();
     }
-}
-
-fn now() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or_else(
-        |error| -(error.duration().as_secs() as i64),
-        |duration| duration.as_secs() as i64,
-    )
 }
