@@ -4,18 +4,15 @@ Hostlever 用于管理一台 Linux 主机。中文控制台提供[资源监控](
 
 ## 安装
 
-从 [GitHub Releases](https://github.com/rhnu/hostlever/releases) 下载与 `uname -m` 匹配的 `hostlever-<版本>-linux-<架构>.tar.gz`。支持 `x86_64` 和 `aarch64`。如果还没有以 `hostlever-` 开头的发行包，可先[从源码构建](#从源码构建)。已安装旧版的主机请先阅读[旧版迁移](#旧版迁移)。
+从 [Hostlever v0.6.0](https://github.com/rhnu/hostlever/releases/tag/v0.6.0) 下载与 `uname -m` 匹配的 Linux 发行包，支持 `x86_64` 和 `aarch64`。已安装 Runlever 的主机请先阅读[旧版迁移](#旧版迁移)。
 
-把选中的发行包放在单独的目录中。以部署地址 `https://ops.example.com` 为例，在该目录执行以下命令。
+在下载目录中执行以下命令，将 `https://ops.example.com` 换成实际部署地址。
 
 ```sh
-(
-  set -e
-  set -- hostlever-*-linux-"$(uname -m)".tar.gz
-  tar -xzf "$1"
-  cd "${1%.tar.gz}"
+package="hostlever-0.6.0-linux-$(uname -m)"
+tar -xzf "$package.tar.gz" &&
+  cd "$package" &&
   sudo ./hostlever service install --origin https://ops.example.com
-)
 ```
 
 安装器使用 systemd 和系统账户管理工具，首次安装会生成网页登录 Token 并输出到当前终端。管理员也可从 `/etc/hostlever/config.toml` 读取该 Token。示例 webhook 使用另一个随机 Token。配置由 root 拥有，`hostlever` 组可读，运行记录保存在 `/var/lib/hostlever/runs.sqlite3`。
