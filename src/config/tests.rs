@@ -155,7 +155,7 @@ fn resolves_wrapped_argv_and_shares_locks_by_enum_and_option() {
         [
             "-c",
             "exec tool \"$1\"",
-            "runlever",
+            "hostlever",
             "/opt/project with spaces"
         ]
     );
@@ -402,19 +402,24 @@ fn refuses_to_serve_with_either_example_placeholder() {
     let config = Catalog::parse(EXAMPLE).unwrap();
     config.check_secrets().unwrap();
 
-    let source = EXAMPLE.replace("test-admin", "RUNLEVER_GENERATED_ADMIN_TOKEN");
-    let error = Catalog::parse(&source)
-        .unwrap()
-        .check_secrets()
-        .unwrap_err();
-    assert!(error.to_string().contains("example admin token"));
+    for prefix in ["HOSTLEVER", "RUNLEVER"] {
+        let source = EXAMPLE.replace("test-admin", &format!("{prefix}_GENERATED_ADMIN_TOKEN"));
+        let error = Catalog::parse(&source)
+            .unwrap()
+            .check_secrets()
+            .unwrap_err();
+        assert!(error.to_string().contains("example admin token"));
 
-    let source = EXAMPLE.replace("test-run-hook", "RUNLEVER_GENERATED_FORGEJO_TOKEN");
-    let error = Catalog::parse(&source)
-        .unwrap()
-        .check_secrets()
-        .unwrap_err();
-    assert!(error.to_string().contains("example webhook token"));
+        let source = EXAMPLE.replace(
+            "test-run-hook",
+            &format!("{prefix}_GENERATED_FORGEJO_TOKEN"),
+        );
+        let error = Catalog::parse(&source)
+            .unwrap()
+            .check_secrets()
+            .unwrap_err();
+        assert!(error.to_string().contains("example webhook token"));
+    }
 }
 
 fn assert_error(source: &str, expected: &str) {

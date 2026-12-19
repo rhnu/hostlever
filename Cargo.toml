@@ -1,5 +1,5 @@
 [package]
-name = "runlever"
+name = "hostlever"
 version = "0.5.0"
 edition = "2024"
 description = "Monitor a Linux host and run preconfigured actions from a web console or webhook"

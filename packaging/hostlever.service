@@ -1,0 +1,17 @@
+[Unit]
+Description=Hostlever resource monitor and action runner
+
+[Service]
+Type=exec
+User=hostlever
+Group=hostlever
+StateDirectory=hostlever
+StateDirectoryMode=0750
+WorkingDirectory=/var/lib/hostlever
+ExecStart=/usr/local/bin/hostlever serve --config /etc/hostlever/config.toml
+Restart=on-failure
+RestartSec=3s
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

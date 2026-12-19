@@ -1,20 +1,24 @@
-# Runlever
+# Hostlever
 
-Runlever 用于管理一台 Linux 主机。中文控制台提供[资源监控](#资源监控)、Docker 容器状态、预定义 Action 和实时执行日志。也可以给单个 Action 开启带独立 Token 的 webhook。
+Hostlever 用于管理一台 Linux 主机。中文控制台提供[资源监控](#资源监控)、Docker 容器状态、预定义 Action 和实时执行日志。也可以给单个 Action 开启带独立 Token 的 webhook。
 
 ## 安装
 
-资源监控需使用包含该功能的版本，0.5.0 发行包不含监控。可先[从源码构建](#从源码构建)。
+从 [GitHub Releases](https://github.com/rhnu/hostlever/releases) 下载与 `uname -m` 匹配的 `hostlever-<版本>-linux-<架构>.tar.gz`。支持 `x86_64` 和 `aarch64`。如果还没有以 `hostlever-` 开头的发行包，可先[从源码构建](#从源码构建)。已安装旧版的主机请先阅读[旧版迁移](#旧版迁移)。
 
-从 GitHub Releases 下载与 `uname -m` 相符的发行包。以 x86_64、部署地址 `https://ops.example.com` 为例，在 VPS 上运行以下命令。ARM64 使用文件名中的 `aarch64`。
+把选中的发行包放在单独的目录中。以部署地址 `https://ops.example.com` 为例，在该目录执行以下命令。
 
 ```sh
-tar -xzf runlever-0.5.0-linux-x86_64.tar.gz
-cd runlever-0.5.0-linux-x86_64
-sudo ./runlever service install --origin https://ops.example.com
+(
+  set -e
+  set -- hostlever-*-linux-"$(uname -m)".tar.gz
+  tar -xzf "$1"
+  cd "${1%.tar.gz}"
+  sudo ./hostlever service install --origin https://ops.example.com
+)
 ```
 
-安装器使用 systemd 和系统账户管理工具，首次安装会生成网页登录 Token 并输出到当前终端。管理员也可从 `/etc/runlever/config.toml` 读取该 Token。示例 webhook 使用另一个随机 Token。配置由 root 拥有，`runlever` 组可读，运行记录保存在 `/var/lib/runlever/runs.sqlite3`。
+安装器使用 systemd 和系统账户管理工具，首次安装会生成网页登录 Token 并输出到当前终端。管理员也可从 `/etc/hostlever/config.toml` 读取该 Token。示例 webhook 使用另一个随机 Token。配置由 root 拥有，`hostlever` 组可读，运行记录保存在 `/var/lib/hostlever/runs.sqlite3`。
 
 将 HTTPS 反向代理指向 `127.0.0.1:7380`。例如 Caddy 的站点配置如下，域名须与 `server.origin` 一致。
 
@@ -24,19 +28,28 @@ ops.example.com {
 }
 ```
 
-打开站点并用管理员 Token 登录。网页会随设备的系统设置自动切换浅色与深色主题。支持安装网页应用的浏览器可以将 Runlever 添加到主屏幕或应用列表。若代理会缓冲流式响应，请为 `/api/runs/` 关闭响应缓冲，以便日志及时显示。
+打开站点并用管理员 Token 登录。网页会随设备的系统设置自动切换浅色与深色主题。支持安装网页应用的浏览器可以将 Hostlever 添加到主屏幕或应用列表。若代理会缓冲流式响应，请为 `/api/runs/` 关闭响应缓冲，以便日志及时显示。
 
-升级时解压新版本并再次运行 `sudo ./runlever service install`。安装器更新二进制和 [systemd unit](packaging/runlever.service)，保留现有配置、脚本和数据库，随后重启服务。请在执行和排队的动作均已结束后升级。0.2.0 启动时会迁移数据库，保留已有执行记录和日志。
+### 升级 Hostlever
 
-从 0.4.0 或更早版本升级时，把 Action 顶层的 `webhook` 移到 `expose.webhook`，并给所有需要继续在网页运行的 Action 添加 `expose.web = true`。使用新版本的 `sudo ./runlever check --config /etc/runlever/config.toml` 检查迁移后的配置，再运行安装命令。
+等待执行和排队的动作结束，解压新版本并再次运行 `sudo ./hostlever service install`。安装器更新二进制和 [systemd unit](packaging/hostlever.service)，保留现有配置、脚本和数据库，随后重启服务。
+
+### 旧版迁移
+
+Runlever 0.5.0 及更早的发行包沿用原名，未包含资源监控。Hostlever 使用新的服务账户和目录。安装器不会自动迁移旧数据，直接安装会创建一套独立配置。
+
+1. 等待动作和队列结束，执行 `sudo systemctl disable --now runlever.service`。备份旧配置、脚本和整个状态目录，包括 SQLite 的附属文件。
+2. 将 `/etc/runlever/config.toml` 复制到 `/etc/hostlever/config.toml`，保留现有 Token 和站点地址。将自定义脚本从 `/usr/local/lib/runlever/` 复制到 `/usr/local/lib/hostlever/`，同步修改配置中的脚本路径。若目标已存在，先核对内容，避免覆盖。
+3. 为迁移的数据预先创建 `hostlever` 系统组和同名系统账户，主目录设为 `/var/lib/hostlever`，登录 Shell 设为 `/usr/sbin/nologin`。将 `/var/lib/runlever/` 的内容复制到 `/var/lib/hostlever/`，将新状态目录及其内容的属主和属组设为 `hostlever:hostlever`。按需授予新账户脚本执行和 Docker 访问权限。不要让两个服务共用同一状态目录或端口。
+4. 从 0.4.0 或更早版本迁移时，把 Action 顶层的 `webhook` 移到 `expose.webhook`，给需要从网页运行的 Action 添加 `expose.web = true`。使用 `sudo ./hostlever check --config /etc/hostlever/config.toml` 检查配置，再运行 `sudo ./hostlever service install`。服务启动后需要重新登录网页。
 
 ## 资源监控
 
-`runlever serve` 启动后持续采集本机数据。关闭网页或没有配置 Action 时，采集仍会继续。网页「资源监控」显示主机概览、容器状态和历史趋势。选择指标和时段可以查看均值、最低值和峰值。选择容器名称可查看该容器最近一小时的趋势，选择资源事件可定位到峰值或事件发生时间附近的 15 分钟。同期执行记录按实际启动时间显示最近 20 次 Action，点击可查看输出。
+`hostlever serve` 启动后持续采集本机数据。关闭网页或没有配置 Action 时，采集仍会继续。网页「资源监控」显示主机概览、容器状态和历史趋势。选择指标和时段可以查看均值、最低值和峰值。选择容器名称可查看该容器最近一小时的趋势，选择资源事件可定位到峰值或事件发生时间附近的 15 分钟。同期执行记录按实际启动时间显示最近 20 次 Action，点击可查看输出。
 
 ### 采样和保留
 
-`/etc/runlever/config.toml` 省略 `[monitor]` 时使用以下默认值。已有配置升级后也会启用监控。配置变更在重启服务后生效。
+`/etc/hostlever/config.toml` 省略 `[monitor]` 时使用以下默认值。已有配置升级后也会启用监控。配置变更在重启服务后生效。
 
 ```toml
 [monitor]
@@ -55,7 +68,7 @@ docker_socket = "/var/run/docker.sock"
 - **小内存 VPS** 可从 30 秒采样、原始数据 1 天、分钟数据 14 天、小时数据 180 天、事件 90 天开始。增大间隔可以减少采集与写入次数，缩短保留期主要节省磁盘。没有 Docker 时设 `docker = false`。设 `enabled = false` 会停用采集、查询和清理，已有监控数据保留在磁盘。
 - 每个时间段记录各指标的样本数、总和、最小值和最大值。计算均值时按有效样本数加权，缺测不填零。时间跨度越大或数据越旧，曲线粒度越粗。原始数据过期后，查询边界落在汇总时段内时会包含该时段的整个汇总值。
 
-监控数据位于状态目录的 `monitor.sqlite3`，默认目录为 `/var/lib/runlever`。每轮采样合并为一次事务，分钟和小时结束后再汇总，过期数据按小时分批清理。SQLite 会复用释放的页。监控库使用 [WAL 和 NORMAL 同步](https://www.sqlite.org/pragma.html#pragma_synchronous) 减少同步写盘，突然断电或系统崩溃可能丢失最近的记录。执行历史仍使用独立的 `runs.sqlite3`。
+监控数据位于状态目录的 `monitor.sqlite3`，默认目录为 `/var/lib/hostlever`。每轮采样合并为一次事务，分钟和小时结束后再汇总，过期数据按小时分批清理。SQLite 会复用释放的页。监控库使用 [WAL 和 NORMAL 同步](https://www.sqlite.org/pragma.html#pragma_synchronous) 减少同步写盘，突然断电或系统崩溃可能丢失最近的记录。执行历史仍使用独立的 `runs.sqlite3`。
 
 ### 指标与事件
 
@@ -63,12 +76,12 @@ docker_socket = "/var/run/docker.sock"
 - 空间占用统计根分区，使用率扣除普通用户无法使用的预留空间。磁盘吞吐汇总 `/sys/block` 下有设备关联的整盘。网络累计值和速率排除 `lo` 以及名称以 `veth`、`docker`、`br-` 开头的接口。首次采样、计数器回退或设备变化时，相关速率可能暂缺。
 - 主机 CPU、内存、Swap、根分区或容器内存使用率达到 90%，I/O 等待或 PSI 达到 20%，或 1 分钟平均负载达到逻辑 CPU 数时，开始记录事件。连续超限合并成一次，保留峰值和峰值时间。单次采样超限也会记录。持续时间由采样时间估算，服务中断时不计入停机时间。内核 `oom_kill` 增量另记为事件。
 - Docker 采集通过本机 Unix socket 读取 [Engine API](https://docs.docker.com/reference/api/engine/version/v1.48/)，需要 API 1.41 或更新版本。使用容器 ID 区分同名实例。只向运行中的容器请求单次统计，CPU 以一个逻辑核为 100%，内存用量按 [Docker CLI 口径](https://docs.docker.com/reference/cli/docker/container/stats/) 扣除非活跃文件缓存。Swap 和网络计数仅在引擎提供时显示。运行采样占比表示有效状态采样中处于运行状态的比例。
-- 采集器最多并发两个 Docker 请求，整轮限时 3 秒。Docker 不可用时主机监控继续。Runlever 启动后按采样间隔读取容器启动、退出和 OOM 事件，同一 ID 再次启动记为重启。[Docker 仅返回最近 256 条事件](https://docs.docker.com/reference/cli/docker/system/events/)，事件密集或服务停机时可能漏记。
+- 采集器最多并发两个 Docker 请求，整轮限时 3 秒。Docker 不可用时主机监控继续。Hostlever 启动后按采样间隔读取容器启动、退出和 OOM 事件，同一 ID 再次启动记为重启。[Docker 仅返回最近 256 条事件](https://docs.docker.com/reference/cli/docker/system/events/)，事件密集或服务停机时可能漏记。
 - 监控接口沿用网页管理员会话。安装器不会自动授予 Docker 权限。监控只发送 GET 请求，但能访问常规 rootful Docker socket 的服务账户仍具有[主机 root 级能力](https://docs.docker.com/engine/install/linux-postinstall/)。可将 `docker_socket` 指向已授权的 Rootless Docker 套接字。
 
 ## 定义动作
 
-编辑 `/etc/runlever/config.toml`。完整的 [示例配置](examples/config.toml) 给出了 Compose 管理、自选项目重启、固定重启 Forgejo 和单行命令四种用法。配套的 [脚本](examples/compose.sh) 安装在 `/usr/local/lib/runlever/compose.sh`。示例中的 `/opt/forgejo` 和 `/opt/immich` 应替换为本机实际的项目目录。
+编辑 `/etc/hostlever/config.toml`。完整的 [示例配置](examples/config.toml) 给出了 Compose 管理、自选项目重启、固定重启 Forgejo 和单行命令四种用法。配套的 [脚本](examples/compose.sh) 安装在 `/usr/local/lib/hostlever/compose.sh`。示例中的 `/opt/forgejo` 和 `/opt/immich` 应替换为本机实际的项目目录。
 
 - `label` 是 Action 和枚举选项在网页上的名称。枚举项由管理员显式声明，`value` 是实际交给进程的值。客户端只提交选项 ID。
 - `inputs = { project = "projects" }` 让用户从 `enums.projects` 中选择。也可写 `project = { enum = "projects", label = "项目" }` 自定义控件名称。输入和选项按声明顺序展示。
@@ -80,11 +93,11 @@ docker_socket = "/var/run/docker.sock"
 Action、组、枚举、选项和参数的 ID 使用字母、数字、下划线或连字符，首字符为字母、数字或下划线。修改后执行以下命令使配置生效。
 
 ```sh
-sudo /usr/local/bin/runlever check --config /etc/runlever/config.toml
-sudo systemctl restart runlever
+sudo /usr/local/bin/hostlever check --config /etc/hostlever/config.toml
+sudo systemctl restart hostlever
 ```
 
-服务以专用账户 `runlever` 的身份执行命令。按实际动作配置目录读取权限和工具访问权限。如果主机通过 `docker` 组管理 Docker socket，管理员可执行 `sudo usermod -aG docker runlever` 后重启 Runlever 服务。能够访问常规 rootful Docker socket 的账户具有主机 root 级能力。[Docker 主机权限说明](https://docs.docker.com/engine/install/linux-postinstall/)
+服务以专用账户 `hostlever` 的身份执行命令。按实际动作配置目录读取权限和工具访问权限。如果主机通过 `docker` 组管理 Docker socket，管理员可执行 `sudo usermod -aG docker hostlever` 后重启 Hostlever 服务。能够访问常规 rootful Docker socket 的账户具有主机 root 级能力。[Docker 主机权限说明](https://docs.docker.com/engine/install/linux-postinstall/)
 
 ### 执行入口
 
@@ -117,7 +130,7 @@ Action 必须同时满足组并发上限和参数锁条件才能启动。例如 
 
 ```sh
 curl --fail-with-body -X POST https://ops.example.com/hooks/restart-forgejo \
-  -H "Authorization: Bearer $RUNLEVER_HOOK_TOKEN" \
+  -H "Authorization: Bearer $HOSTLEVER_HOOK_TOKEN" \
   -H 'Content-Type: application/json' -d '{}'
 ```
 
@@ -139,7 +152,7 @@ request_parameters = true
 
 保留天数为正整数，默认 30。服务启动及其后每小时按**结束时间**清理到期的输出。活跃任务继续保留输出，运行摘要与退出结果一直可查。没有输出和输出已清理会分别显示。SQLite 会复用删除正文后释放的数据页。
 
-使用 `systemctl status runlever` 查看系统服务，使用 `journalctl -u runlever` 查看运行器的诊断信息。`request_parameters` 控制是否在服务日志中记录通过校验的请求选项 ID，默认开启。网页的执行记录始终保留选项 ID。程序会在写入输出前遮盖已配置的登录和 webhook Token。
+使用 `systemctl status hostlever` 查看系统服务，使用 `journalctl -u hostlever` 查看运行器的诊断信息。`request_parameters` 控制是否在服务日志中记录通过校验的请求选项 ID，默认开启。网页的执行记录始终保留选项 ID。程序会在写入输出前遮盖已配置的登录和 webhook Token。
 
 ## 从源码构建
 
@@ -151,12 +164,12 @@ npm --prefix web run build
 cargo build --release --locked
 ```
 
-推送 Git 标签后，GitHub Actions 会构建 Linux x86_64 和 ARM64 发行包并发布到对应的 GitHub Release。发行包文件名中的版本取自 `Cargo.toml`。
+构建产物为 `target/release/hostlever`。推送 Git 标签后，[发布流程](.github/workflows/ci.yml) 会构建 Linux x86_64 和 ARM64 发行包并发布到对应的 GitHub Release。压缩包名为 `hostlever-<版本>-linux-<架构>.tar.gz`，版本取自 `Cargo.toml`。解压后的同名目录包含 `hostlever` 和 `LICENSE`。
 
-本地前台运行使用 `runlever serve --config <配置文件> --state-dir <数据目录>`。`check` 可以验证示例结构。实际启动前需要替换示例 Token 并配置外部 HTTPS 地址。
+本地前台运行使用 `hostlever serve --config <配置文件> --state-dir <数据目录>`。`check` 可以验证示例结构。实际启动前需要替换示例 Token 并配置外部 HTTPS 地址。
 
 [服务入口](src/main.rs) 读取[配置](src/config.rs)，分别启动 [Action 执行器](src/engine.rs) 和[监控任务](src/monitor.rs)。监控任务并行读取[主机计数器](src/monitor/host.rs)和 [Docker 数据](src/monitor/docker.rs)，在[独立事务](src/monitor/store.rs)内处理[分级汇总](src/monitor/history.rs)与[资源事件](src/monitor/events.rs)。[HTTP 接口](src/http.rs) 将监控与执行记录按时间关联，供[监控页面](web/src/MonitorPage.tsx)查看。
 
 ## 许可证
 
-Runlever 采用 [GNU GPL 第 3 版](LICENSE)（`GPL-3.0-only`）。发行包附带许可证全文。
+Hostlever 采用 [GNU GPL 第 3 版](LICENSE)（`GPL-3.0-only`）。发行包附带许可证全文。

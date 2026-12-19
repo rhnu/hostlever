@@ -63,12 +63,12 @@ jobs:
       - name: Build and package Linux binaries
         run: |
           version=$(cargo +stable metadata --locked --no-deps --format-version 1 \
-            | jq -er '.packages[] | select(.name == "runlever") | .version')
+            | jq -er '.packages[] | select(.name == "hostlever") | .version')
           for arch in x86_64 aarch64; do
             target="$arch-unknown-linux-musl"
-            package="runlever-$version-linux-$arch"
+            package="hostlever-$version-linux-$arch"
             cargo +stable zigbuild --locked --release --target "$target"
-            install -Dm755 "target/$target/release/runlever" "dist/$package/runlever"
+            install -Dm755 "target/$target/release/hostlever" "dist/$package/hostlever"
             install -m644 LICENSE "dist/$package/LICENSE"
             tar -czf "dist/$package.tar.gz" -C dist "$package"
           done
@@ -77,5 +77,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create --verify-tag --generate-notes \
-            --notes 'Runlever 使用 GPL-3.0-only 许可。可从本页的 Source code 下载此版本的源码。' \
+            --notes 'Hostlever 使用 GPL-3.0-only 许可。可从本页的 Source code 下载此版本的源码。' \
             -- "$GITHUB_REF_NAME" dist/*.tar.gz

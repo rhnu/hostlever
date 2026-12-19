@@ -11,9 +11,9 @@ use clap::{Parser, Subcommand};
 use tracing::info;
 use tracing_subscriber::EnvFilter;
 
-use runlever::{config::Catalog, engine::Engine, monitor::Monitor};
+use hostlever::{config::Catalog, engine::Engine, monitor::Monitor};
 
-const DEFAULT_CONFIG: &str = "/etc/runlever/config.toml";
+const DEFAULT_CONFIG: &str = "/etc/hostlever/config.toml";
 
 #[derive(Parser)]
 #[command(version, about)]
@@ -33,7 +33,7 @@ enum Command {
     Serve {
         #[arg(long, default_value = DEFAULT_CONFIG)]
         config: PathBuf,
-        #[arg(long, default_value = "/var/lib/runlever")]
+        #[arg(long, default_value = "/var/lib/hostlever")]
         state_dir: PathBuf,
     },
     /// Manage the Linux system service.
@@ -45,7 +45,7 @@ enum Command {
 
 #[derive(Subcommand)]
 enum ServiceCommand {
-    /// Install or upgrade Runlever and enable its systemd service.
+    /// Install or upgrade Hostlever and enable its systemd service.
     Install {
         /// External HTTPS origin. Required for login at a public hostname.
         #[arg(long, default_value = "https://localhost")]
@@ -57,7 +57,7 @@ enum ServiceCommand {
 async fn main() -> Result<()> {
     tracing_subscriber::fmt()
         .with_env_filter(
-            EnvFilter::try_from_default_env().unwrap_or_else(|_| "runlever=info".into()),
+            EnvFilter::try_from_default_env().unwrap_or_else(|_| "hostlever=info".into()),
         )
         .with_writer(std::io::stderr)
         .init();
@@ -82,7 +82,7 @@ async fn main() -> Result<()> {
                 .context("open instance lock")?;
             guard
                 .try_lock()
-                .context("another Runlever process may be using this state directory")?;
+                .context("another Hostlever process may be using this state directory")?;
             let listener = tokio::net::TcpListener::bind(catalog.listen())
                 .await
                 .context("bind HTTP listener")?;
@@ -93,7 +93,7 @@ async fn main() -> Result<()> {
                 catalog.queue(),
             )?;
             let monitor = Monitor::start(&state_dir, catalog.monitor());
-            info!(address = %listener.local_addr()?, "serving Runlever");
+            info!(address = %listener.local_addr()?, "serving Hostlever");
             axum::serve(listener, http::router(catalog, engine, monitor))
                 .await
                 .context("serve HTTP")

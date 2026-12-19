@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, header};
 use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 
-pub const COOKIE: &str = "__Host-runlever";
+pub const COOKIE: &str = "__Host-hostlever";
 pub const SESSION_LIFETIME: Duration = Duration::from_secs(12 * 60 * 60);
 
 pub fn new_secret() -> Result<String> {
@@ -69,7 +69,7 @@ mod tests {
         let mut headers = HeaderMap::new();
         headers.insert(
             header::COOKIE,
-            "other=1; __Host-runlever=abc".parse().unwrap(),
+            "other=1; __Host-hostlever=abc".parse().unwrap(),
         );
         assert_eq!(cookie(&headers), Some("abc"));
     }

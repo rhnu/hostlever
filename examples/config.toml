@@ -3,7 +3,7 @@ listen = "127.0.0.1:7380"
 # Set this to the external HTTPS origin before serving through a reverse proxy.
 origin = "https://localhost"
 # The service installer replaces this placeholder. Replace it when installing manually.
-admin_token = "RUNLEVER_GENERATED_ADMIN_TOKEN"
+admin_token = "HOSTLEVER_GENERATED_ADMIN_TOKEN"
 
 [logs]
 retention_days = 30
@@ -42,7 +42,7 @@ label = "管理 Compose 项目"
 group = "compose"
 inputs = { project = { enum = "projects", label = "项目" }, operation = { enum = "compose_ops", label = "操作" } }
 lock = { param = "project" }
-exec = { program = "/usr/local/lib/runlever/compose.sh", args = [{ param = "project" }, { param = "operation" }] }
+exec = { program = "/usr/local/lib/hostlever/compose.sh", args = [{ param = "project" }, { param = "operation" }] }
 
 [actions.compose-restart]
 label = "重启 Compose 项目"
@@ -55,7 +55,7 @@ label = "重启 Forgejo"
 call = "compose-restart"
 bind = { project = "forgejo" }
 # The service installer replaces this placeholder. Use a separate secret when installing manually.
-expose.webhook = { token = "RUNLEVER_GENERATED_FORGEJO_TOKEN" }
+expose.webhook = { token = "HOSTLEVER_GENERATED_FORGEJO_TOKEN" }
 
 [actions.compose-update]
 label = "拉取并重建"

@@ -287,10 +287,15 @@ impl Catalog {
 
     /// Require the example credentials to be replaced before starting the server.
     pub fn check_secrets(&self) -> Result<()> {
+        // Configurations copied from earlier releases may still contain the
+        // publicly known placeholders from the original example file.
         let is_placeholder = |token: &str| {
             matches!(
                 token.trim(),
-                "RUNLEVER_GENERATED_ADMIN_TOKEN" | "RUNLEVER_GENERATED_FORGEJO_TOKEN"
+                "HOSTLEVER_GENERATED_ADMIN_TOKEN"
+                    | "HOSTLEVER_GENERATED_FORGEJO_TOKEN"
+                    | "RUNLEVER_GENERATED_ADMIN_TOKEN"
+                    | "RUNLEVER_GENERATED_FORGEJO_TOKEN"
             )
         };
         ensure!(

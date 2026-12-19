@@ -335,7 +335,7 @@ impl Execution {
             (None, Some(command)) => {
                 validate_executable(&command).context("exec.command")?;
                 // The trusted command string receives configured arguments as "$1", "$2", and so on.
-                let args = ["-c".into(), command, "runlever".into()]
+                let args = ["-c".into(), command, "hostlever".into()]
                     .into_iter()
                     .map(Argument::Literal)
                     .collect();

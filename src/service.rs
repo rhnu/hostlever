@@ -18,11 +18,11 @@ mod linux {
 
     use crate::auth::new_secret;
     use anyhow::{Context, Result, bail, ensure};
-    use runlever::config::{Catalog, normalize_origin};
+    use hostlever::config::{Catalog, normalize_origin};
 
     const EXAMPLE: &str = include_str!("../examples/config.toml");
     const SCRIPT: &str = include_str!("../examples/compose.sh");
-    const UNIT: &str = include_str!("../packaging/runlever.service");
+    const UNIT: &str = include_str!("../packaging/hostlever.service");
 
     fn command(program: &str, args: &[&str]) -> Result<()> {
         let status = Command::new(program)
@@ -35,7 +35,7 @@ mod linux {
 
     fn has_entry(database: &str) -> Result<bool> {
         let result = Command::new("getent")
-            .args([database, "runlever"])
+            .args([database, "hostlever"])
             .output()
             .context("look up service account with getent")?;
         match result.status.code() {
@@ -63,7 +63,7 @@ mod linux {
         }
         let parent = destination.parent().context("missing install directory")?;
         fs::create_dir_all(parent)?;
-        let temp = parent.join(format!(".runlever-install-{}", new_secret()?));
+        let temp = parent.join(format!(".hostlever-install-{}", new_secret()?));
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -110,7 +110,7 @@ mod linux {
             user.status.success() && user.stdout.trim_ascii() == b"0",
             "run service install as root (sudo)"
         );
-        let dir = Path::new("/etc/runlever");
+        let dir = Path::new("/etc/hostlever");
         fs::create_dir_all(dir)?;
         let guard = OpenOptions::new()
             .write(true)
@@ -122,7 +122,7 @@ mod linux {
             .try_lock()
             .context("another installation is in progress")?;
         if !has_entry("group")? {
-            command("groupadd", &["--system", "runlever"])?;
+            command("groupadd", &["--system", "hostlever"])?;
         }
         if !has_entry("passwd")? {
             command(
@@ -130,17 +130,17 @@ mod linux {
                 &[
                     "--system",
                     "--gid",
-                    "runlever",
+                    "hostlever",
                     "--home-dir",
-                    "/var/lib/runlever",
+                    "/var/lib/hostlever",
                     "--no-create-home",
                     "--shell",
                     "/usr/sbin/nologin",
-                    "runlever",
+                    "hostlever",
                 ],
             )?;
         }
-        command("chgrp", &["runlever", "/etc/runlever"])?;
+        command("chgrp", &["hostlever", "/etc/hostlever"])?;
         fs::set_permissions(dir, Permissions::from_mode(0o750))?;
         let config = dir.join("config.toml");
         if !config.try_exists()? {
@@ -148,52 +148,52 @@ mod linux {
             let admin = new_secret()?;
             let example = EXAMPLE
                 .replace("https://localhost", &origin)
-                .replace("RUNLEVER_GENERATED_ADMIN_TOKEN", &admin)
-                .replace("RUNLEVER_GENERATED_FORGEJO_TOKEN", &new_secret()?);
+                .replace("HOSTLEVER_GENERATED_ADMIN_TOKEN", &admin)
+                .replace("HOSTLEVER_GENERATED_FORGEJO_TOKEN", &new_secret()?);
             if publish(
                 &config,
                 &mut Cursor::new(example),
                 0o640,
-                Some("runlever"),
+                Some("hostlever"),
                 false,
             )? {
                 println!("首次安装的网页登录 Token：{admin}");
             }
         } else {
             // A manually provisioned configuration may initially be readable only by root.
-            command("chown", &["root:runlever", "/etc/runlever/config.toml"])?;
+            command("chown", &["root:hostlever", "/etc/hostlever/config.toml"])?;
             fs::set_permissions(&config, Permissions::from_mode(0o640))?;
         }
         Catalog::load(&config)?
             .check_secrets()
             .context("validate installed configuration")?;
-        let scripts = Path::new("/usr/local/lib/runlever");
+        let scripts = Path::new("/usr/local/lib/hostlever");
         if !scripts.try_exists()? {
             fs::create_dir_all(scripts)?;
             fs::set_permissions(scripts, Permissions::from_mode(0o755))?;
         }
         publish(
-            Path::new("/usr/local/lib/runlever/compose.sh"),
+            Path::new("/usr/local/lib/hostlever/compose.sh"),
             &mut Cursor::new(SCRIPT),
             0o755,
             None,
             false,
         )?;
-        let destination = Path::new("/usr/local/bin/runlever");
+        let destination = Path::new("/usr/local/bin/hostlever");
         let current = std::env::current_exe()?;
         publish(destination, &mut File::open(current)?, 0o755, None, true)?;
         publish(
-            Path::new("/etc/systemd/system/runlever.service"),
+            Path::new("/etc/systemd/system/hostlever.service"),
             &mut Cursor::new(UNIT),
             0o644,
             None,
             true,
         )?;
         command("systemctl", &["daemon-reload"])?;
-        command("systemctl", &["enable", "runlever.service"])?;
-        command("systemctl", &["restart", "runlever.service"])?;
+        command("systemctl", &["enable", "hostlever.service"])?;
+        command("systemctl", &["restart", "hostlever.service"])?;
         println!(
-            "Runlever 已安装。配置在 {}，服务状态可用 systemctl status runlever 查看。",
+            "Hostlever 已安装。配置在 {}，服务状态可用 systemctl status hostlever 查看。",
             config.display()
         );
         Ok(())

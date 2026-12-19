@@ -18,7 +18,7 @@ use serde_json::json;
 use tracing::error;
 
 use crate::auth::{self, Sessions};
-use runlever::{
+use hostlever::{
     config::{Catalog, SelectionLabel},
     engine::{Engine, Run, RunFilter, StartError},
     monitor::{Monitor, SeriesQuery},
@@ -227,8 +227,8 @@ struct ActivityQuery {
 
 #[derive(Serialize)]
 struct Activity {
-    events: Vec<runlever::monitor::Event>,
-    runs: Vec<runlever::engine::RunMarker>,
+    events: Vec<hostlever::monitor::Event>,
+    runs: Vec<hostlever::engine::RunMarker>,
 }
 
 async fn activity(State(app): State<App>, Query(query): Query<ActivityQuery>) -> Reply {

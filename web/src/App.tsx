@@ -49,7 +49,7 @@ export function App() {
   }, [sessionCheck]);
 
   useEffect(() => {
-    document.title = session.state === "ready" ? `${pageTitle} — Runlever` : "Runlever";
+    document.title = session.state === "ready" ? `${pageTitle} — Hostlever` : "Hostlever";
   }, [pageTitle, session.state]);
 
   function checkSession() {
@@ -91,9 +91,9 @@ export function App() {
         <div className="login-card">
           <Brand />
           {session.state === "checking" ? (
-            <Feedback>正在连接 Runlever…</Feedback>
+            <Feedback>正在连接 Hostlever…</Feedback>
           ) : (
-            <Feedback retry={checkSession}>无法连接 Runlever。</Feedback>
+            <Feedback retry={checkSession}>无法连接 Hostlever。</Feedback>
           )}
         </div>
       </main>
@@ -171,7 +171,7 @@ function Brand() {
         <path d="m10 17 11-12" fill="none" stroke="currentColor" strokeWidth="2" />
         <circle cx="21" cy="5" r="3" />
       </svg>
-      Runlever
+      Hostlever
     </div>
   );
 }
